@@ -15,11 +15,12 @@
 -->
 <!-- Container to manage relative positioning of menus -->
 <div class="relative w-full max-w-2xl">
-
   <!-- ============================================= -->
   <!-- 1. Main Prompt Card                         -->
   <!-- ============================================= -->
-  <div class="relative z-10 w-full rounded-3xl bg-neutral-900 p-5 text-neutral-300 shadow-2xl">
+  <div
+    class="relative z-10 w-full rounded-3xl bg-neutral-900 p-5 text-neutral-300 shadow-2xl"
+  >
     <div class="flex items-center justify-between">
       <!-- Top Left: Mode Selector -->
       <button
@@ -38,34 +39,58 @@
       </button>
 
       <!-- Top Right: Status Chips -->
-      <div #settingsTrigger class="flex items-center gap-2 text-sm">
-        <div
+      <div
+        #settingsTrigger
+        class="flex flex-wrap items-center justify-end gap-2 text-sm"
+      >
+        <button
+          type="button"
+          aria-label="Select generation model"
           (click)="toggleSettingsMenu(); $event.stopPropagation()"
           class="flex items-center gap-1.5 rounded-md bg-neutral-800 px-2 py-1 cursor-pointer hover:bg-neutral-700"
         >
           <!-- Model Icon -->
           <ng-container *ngIf="getSelectedModelObject() as model">
-            <img *ngIf="model.isImage && model.imageSrc" [src]="model.imageSrc" class="w-4 h-4 object-contain" alt="model icon">
-            <mat-icon *ngIf="!model.isImage && !model.isSvg" class="!text-sm !h-4 !w-4 !flex !items-center !justify-center">{{
-              model.icon || 'auto_awesome' }}</mat-icon>
-            <mat-icon *ngIf="!model.isImage && model.isSvg && model.icon" [svgIcon]="model.icon || ''"
-              class="!text-sm !h-4 !w-4 !flex !items-center !justify-center"></mat-icon>
+            <img
+              *ngIf="model.isImage && model.imageSrc"
+              [src]="model.imageSrc"
+              class="w-4 h-4 object-contain"
+              alt="model icon"
+            />
+            <mat-icon
+              *ngIf="!model.isImage && !model.isSvg"
+              class="!text-sm !h-4 !w-4 !flex !items-center !justify-center"
+              >{{ model.icon || 'auto_awesome' }}</mat-icon
+            >
+            <mat-icon
+              *ngIf="!model.isImage && model.isSvg && model.icon"
+              [svgIcon]="model.icon || ''"
+              class="!text-sm !h-4 !w-4 !flex !items-center !justify-center"
+            ></mat-icon>
           </ng-container>
           {{ selectedGenerationModel }}
+        </button>
+        <div class="contents">
+          <ng-content select="[flowExtraChips]"></ng-content>
         </div>
         <!-- Ratio -->
-        <button
-          (click)="toggleSettingsMenu(); $event.stopPropagation()"
-          class="rounded-md bg-neutral-800 px-2 py-1 cursor-pointer hover:bg-neutral-700"
-        >
-          {{ aspectRatio.split(' ')[0] }}
-        </button>
+        @if (hasAspectRatioOptions()) {
+          <button
+            (click)="toggleSettingsMenu(); $event.stopPropagation()"
+            class="rounded-md bg-neutral-800 px-2 py-1 cursor-pointer hover:bg-neutral-700"
+          >
+            {{ aspectRatio.split(' ')[0] }}
+          </button>
+        }
         <!-- Outputs -->
         <button
           (click)="toggleSettingsMenu(); $event.stopPropagation()"
           class="rounded-md bg-neutral-800 px-2 py-1 cursor-pointer hover:bg-neutral-700"
+          [matTooltip]="
+            is8kResolution() ? '8K generates 1 output at a time' : ''
+          "
         >
-          x{{ outputs }}
+          x{{ effectiveOutputs() }}
         </button>
         <!-- Duration -->
         @if (hasDurationOptions()) {
@@ -82,7 +107,9 @@
             (click)="toggleSettingsMenu(); $event.stopPropagation()"
             class="rounded-md bg-neutral-800 px-2 py-1.5 cursor-pointer hover:bg-neutral-700"
           >
-            <mat-icon class="!h-4 !w-4 !flex !items-center !justify-center">{{ selectedResolution() | lowercase }}</mat-icon>
+            <mat-icon class="!h-4 !w-4 !flex !items-center !justify-center">{{
+              selectedResolution() | lowercase
+            }}</mat-icon>
           </button>
         }
       </div>
@@ -91,11 +118,14 @@
     <!-- Prompt Area -->
     <div class="mt-4">
       <textarea
+        #promptTextarea
         (input)="onPromptInput($event)"
+        (keydown.control.enter)="onPromptCtrlEnter($event)"
+        (keydown.meta.enter)="onPromptCtrlEnter($event)"
         [ngModel]="prompt"
-        [disabled]="mode === 'Concatenate Video'"
+        [disabled]="isConcatenateVideo()"
         class="w-full h-24 bg-transparent text-xl text-neutral-400 placeholder:text-neutral-600 focus:outline-none resize-none disabled:opacity-50 disabled:cursor-not-allowed"
-        [placeholder]="mode === 'Concatenate Video' ? 'Prompt not needed for concatenation' : (mode.includes('Image') ? 'Generate an image with text...' : 'Generate a video with text...')"
+        [placeholder]="effectivePlaceholder()"
       ></textarea>
     </div>
 
@@ -104,7 +134,9 @@
       <!-- Left: Drag-and-drop areas -->
       <div class="flex flex-wrap items-center gap-3">
         <!-- Frames to Video / Concatenate / Extend Inputs -->
-        <ng-container *ngIf="mode === 'Frames to Video' || mode === 'Concatenate Video' || mode === 'Extend Video'">
+        <ng-container
+          *ngIf="isFramesToVideo() || isConcatenateVideo() || isExtendVideo()"
+        >
           <!-- Slot 1: Always shown for these modes -->
           <div
             class="relative h-20 w-20 cursor-pointer rounded-xl border-2 border-dashed border-neutral-700 bg-neutral-800 transition-colors hover:border-neutral-500 hover:bg-neutral-700 flex items-center justify-center"
@@ -117,11 +149,42 @@
             </ng-container>
             <ng-container *ngIf="image1Preview">
               <div class="group absolute inset-0 rounded-lg overflow-hidden">
-                <img [src]="image1Preview" class="h-full w-full object-cover" />
-                <ng-container *ngTemplateOutlet="editOverlay; context: { num: 1 }"></ng-container>
+                <img
+                  *ngIf="
+                    !isVideoPreviewUrl(
+                      image1Preview,
+                      isExtendVideo() || isConcatenateVideo()
+                    )
+                  "
+                  [src]="image1Preview"
+                  class="h-full w-full object-cover"
+                />
+                <video
+                  *ngIf="
+                    isVideoPreviewUrl(
+                      image1Preview,
+                      isExtendVideo() || isConcatenateVideo()
+                    )
+                  "
+                  [src]="image1Preview"
+                  class="h-full w-full object-cover pointer-events-none"
+                  muted
+                  playsinline
+                  preload="metadata"
+                ></video>
+                <ng-container *ngIf="canEditImgSlot()">
+                  <ng-container
+                    *ngTemplateOutlet="editOverlay; context: {num: 1}"
+                  ></ng-container>
+                </ng-container>
               </div>
               <button
-                (click)="$event.stopPropagation(); clearImage.emit({num: 1, event: $event})"
+                type="button"
+                aria-label="Remove first input"
+                (click)="
+                  $event.stopPropagation();
+                  clearImage.emit({num: 1, event: $event})
+                "
                 class="absolute -right-2 -top-2 rounded-full bg-neutral-900 p-0.5 text-neutral-400 hover:text-white"
               >
                 <mat-icon class="!h-4 !w-4 text-sm">close</mat-icon>
@@ -130,11 +193,13 @@
           </div>
 
           <!-- Arrow: Shown only if we have a second slot -->
-          <mat-icon *ngIf="mode !== 'Extend Video'" class="text-neutral-500">compare_arrows</mat-icon>
+          <mat-icon *ngIf="!isExtendVideo()" class="text-neutral-500"
+            >compare_arrows</mat-icon
+          >
 
           <!-- Slot 2: Shown for Frames to Video and Concatenate Video -->
           <div
-            *ngIf="mode !== 'Extend Video'"
+            *ngIf="!isExtendVideo()"
             class="relative h-20 w-20 cursor-pointer rounded-xl border-2 border-dashed border-neutral-700 bg-neutral-800 transition-colors hover:border-neutral-500 hover:bg-neutral-700 flex items-center justify-center"
             (click)="openImageSelector.emit(2)"
             (dragover)="$event.preventDefault()"
@@ -145,11 +210,34 @@
             </ng-container>
             <ng-container *ngIf="image2Preview">
               <div class="group absolute inset-0 rounded-lg overflow-hidden">
-                <img [src]="image2Preview" class="h-full w-full object-cover" />
-                <ng-container *ngTemplateOutlet="editOverlay; context: { num: 2 }"></ng-container>
+                <img
+                  *ngIf="
+                    !isVideoPreviewUrl(image2Preview, isConcatenateVideo())
+                  "
+                  [src]="image2Preview"
+                  class="h-full w-full object-cover"
+                />
+                <video
+                  *ngIf="isVideoPreviewUrl(image2Preview, isConcatenateVideo())"
+                  [src]="image2Preview"
+                  class="h-full w-full object-cover pointer-events-none"
+                  muted
+                  playsinline
+                  preload="metadata"
+                ></video>
+                <ng-container *ngIf="canEditImgSlot()">
+                  <ng-container
+                    *ngTemplateOutlet="editOverlay; context: {num: 2}"
+                  ></ng-container>
+                </ng-container>
               </div>
               <button
-                (click)="$event.stopPropagation(); clearImage.emit({num: 2, event: $event})"
+                type="button"
+                aria-label="Remove second input"
+                (click)="
+                  $event.stopPropagation();
+                  clearImage.emit({num: 2, event: $event})
+                "
                 class="absolute -right-2 -top-2 rounded-full bg-neutral-900 p-0.5 text-neutral-400 hover:text-white"
               >
                 <mat-icon class="!h-4 !w-4 text-sm">close</mat-icon>
@@ -159,89 +247,433 @@
         </ng-container>
 
         <!-- Unified Ingredients Mode Inputs -->
-        <ng-container *ngIf="mode === 'Ingredients to Video' || mode === 'Ingredients to Image'">
+        <ng-container *ngIf="canShowReferenceImages()">
           <ng-container *ngIf="getSelectedModelObject() as model">
-            <div
+            <button
+              type="button"
+              aria-label="Add reference images"
               class="relative h-20 w-20 cursor-pointer rounded-xl border-2 border-dashed border-neutral-700 bg-neutral-800 transition-colors hover:border-neutral-500 hover:bg-neutral-700 flex items-center justify-center"
-              [class.opacity-50]="referenceImages.length >= model.capabilities.maxReferenceImages"
-              (click)="referenceImages.length < model.capabilities.maxReferenceImages && openImageSelectorForReference.emit()"
+              [class.opacity-50]="
+                referenceImages.length >= model.capabilities.maxReferenceImages
+              "
+              (click)="
+                referenceImages.length <
+                  model.capabilities.maxReferenceImages &&
+                  openImageSelectorForReference.emit()
+              "
               (dragover)="$event.preventDefault()"
-              (drop)="$event.preventDefault(); onReferenceImageDrop.emit($event)"
+              (drop)="
+                $event.preventDefault(); onReferenceImageDrop.emit($event)
+              "
             >
-              <mat-icon class="text-neutral-500">add</mat-icon>
-              <span class="absolute bottom-0 text-[10px] text-neutral-500">{{ referenceImages.length }}/{{
-                model.capabilities.maxReferenceImages }}</span>
-              </div>
-              <!-- Show small previews of reference images -->
-            <div class="flex flex-wrap gap-1">
-              <div *ngFor="let ref of referenceImages; let i = index" class="relative h-12 w-12 flex-shrink-0 group rounded-lg overflow-hidden"
-                [class.highlight-new]="ref.isNew">
-                <img [src]="ref.previewUrl" class="h-full w-full object-cover" />
-                <ng-container *ngTemplateOutlet="editOverlay; context: { index: i, ref: ref, small: true }"></ng-container>
-                <button (click)="$event.stopPropagation(); clearReferenceImage.emit({index: i, event: $event})"
-                  class="absolute -right-1 -top-1 rounded-full bg-neutral-900 p-0.5 text-neutral-400 hover:text-white">
+              <span
+                *ngIf="isUploadingReferenceImage"
+                aria-label="Uploading reference image"
+                class="ref-upload-spinner h-6 w-6 rounded-full border-2 border-neutral-500 border-t-blue-400 animate-spin"
+              ></span>
+              <mat-icon
+                *ngIf="!isUploadingReferenceImage"
+                class="text-neutral-500"
+                >add</mat-icon
+              >
+              <span
+                class="absolute bottom-0 text-[10px] text-neutral-500 tabular-nums"
+                >{{ referenceImages.length }}/{{
+                  model.capabilities.maxReferenceImages
+                }}</span
+              >
+            </button>
+            <!-- Show small previews of reference images -->
+            <div class="flex flex-wrap gap-1 max-h-32 overflow-y-auto">
+              <div
+                *ngFor="let ref of referenceImages; let i = index"
+                class="relative h-12 w-12 flex-shrink-0 group rounded-lg overflow-hidden"
+                [class.highlight-new]="ref.isNew"
+              >
+                <img
+                  [src]="ref.previewUrl"
+                  class="h-full w-full object-cover"
+                />
+                <ng-container *ngIf="canEditReferenceImages">
+                  <ng-container
+                    *ngTemplateOutlet="
+                      editOverlay;
+                      context: {index: i, ref: ref, small: true}
+                    "
+                  ></ng-container>
+                </ng-container>
+                <button
+                  type="button"
+                  aria-label="Remove reference image"
+                  (click)="
+                    $event.stopPropagation();
+                    clearReferenceImage.emit({index: i, event: $event})
+                  "
+                  class="absolute -right-1 -top-1 rounded-full bg-neutral-900 p-0.5 text-neutral-400 hover:text-white"
+                >
                   <mat-icon class="!h-3 !w-3 text-xs">close</mat-icon>
                 </button>
               </div>
             </div>
-          </ng-container>
 
-            <!-- Video Reference Slot (only for Ingredients to Video mode AND only for Gemini Omni) -->
-            <div *ngIf="mode === 'Ingredients to Video' && getSelectedModelObject()?.value === 'gemini-omni-flash-preview'"
+            <!-- Video Reference Slots (only for Ingredients to Video when model supports video references) -->
+            <ng-container
+              *ngIf="
+                mode === 'Ingredients to Video' &&
+                (model.capabilities.maxReferenceVideos ?? 0) > 0
+              "
+            >
+              <div
+                class="relative h-20 w-20 cursor-pointer rounded-xl border-2 border-dashed border-neutral-700 bg-neutral-800 transition-colors hover:border-neutral-500 hover:bg-neutral-700 flex flex-col items-center justify-center"
+                [class.opacity-50]="
+                  referenceVideos.length >=
+                  (model.capabilities.maxReferenceVideos ?? 0)
+                "
+                (click)="
+                  referenceVideos.length <
+                    (model.capabilities.maxReferenceVideos ?? 0) &&
+                    openVideoSelectorForReference.emit()
+                "
+                (dragover)="$event.preventDefault()"
+                (drop)="
+                  $event.preventDefault(); onReferenceVideoDrop.emit($event)
+                "
+              >
+                <mat-icon class="text-neutral-500">videocam</mat-icon>
+                <span
+                  class="absolute bottom-0 text-[10px] text-neutral-500 tabular-nums"
+                  >{{ referenceVideos.length }}/{{
+                    model.capabilities.maxReferenceVideos
+                  }}</span
+                >
+              </div>
+              <div
+                *ngIf="referenceVideos.length > 0"
+                class="flex flex-wrap gap-1 max-h-32 overflow-y-auto"
+              >
+                <div
+                  *ngFor="let ref of referenceVideos; let i = index"
+                  class="relative h-12 w-12 flex-shrink-0 group rounded-lg overflow-hidden bg-neutral-800"
+                >
+                  <img
+                    *ngIf="
+                      ref.previewUrl && !isVideoPreviewUrl(ref.previewUrl, true)
+                    "
+                    [src]="ref.previewUrl"
+                    class="h-full w-full object-cover"
+                  />
+                  <video
+                    *ngIf="
+                      ref.previewUrl && isVideoPreviewUrl(ref.previewUrl, true)
+                    "
+                    [src]="ref.previewUrl"
+                    class="h-full w-full object-cover pointer-events-none"
+                    muted
+                    playsinline
+                    preload="metadata"
+                  ></video>
+                  <div
+                    *ngIf="!ref.previewUrl"
+                    class="h-full w-full flex items-center justify-center"
+                  >
+                    <mat-icon class="text-neutral-400 !h-5 !w-5 text-base"
+                      >movie</mat-icon
+                    >
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Remove reference video"
+                    (click)="
+                      $event.stopPropagation();
+                      clearReferenceVideoItem.emit({index: i, event: $event})
+                    "
+                    class="absolute -right-1 -top-1 rounded-full bg-neutral-900 p-0.5 text-neutral-400 hover:text-white"
+                  >
+                    <mat-icon class="!h-3 !w-3 text-xs">close</mat-icon>
+                  </button>
+                </div>
+              </div>
+            </ng-container>
+          </ng-container>
+        </ng-container>
+
+        <!-- Audio Reference Slot (for iterative Lyria music generation when allowReferenceAudio is enabled) -->
+        <div
+          *ngIf="canShowReferenceAudio()"
+          role="button"
+          tabindex="0"
+          aria-label="Attach reference audio"
+          class="relative h-20 w-20 cursor-pointer rounded-xl border-2 border-dashed border-neutral-700 bg-neutral-800 transition-colors hover:border-neutral-500 hover:bg-neutral-700 flex flex-col items-center justify-center"
+          (click)="!referenceAudio && openAudioSelectorForReference.emit()"
+          (keydown.enter)="
+            !referenceAudio && openAudioSelectorForReference.emit()
+          "
+          (keydown.space)="
+            $event.preventDefault();
+            !referenceAudio && openAudioSelectorForReference.emit()
+          "
+          (dragover)="$event.preventDefault()"
+          (drop)="$event.preventDefault(); onReferenceAudioDrop.emit($event)"
+          [matTooltip]="referenceAudio?.name || ''"
+        >
+          <span
+            *ngIf="isUploadingReferenceAudio"
+            aria-label="Uploading reference audio"
+            class="ref-upload-spinner h-6 w-6 rounded-full border-2 border-neutral-500 border-t-blue-400 animate-spin"
+          ></span>
+          <ng-container *ngIf="!isUploadingReferenceAudio && !referenceAudio">
+            <mat-icon class="text-neutral-500">audiotrack</mat-icon>
+            <span class="absolute bottom-1 text-[8px] text-neutral-500"
+              >Audio Ref</span
+            >
+          </ng-container>
+          <ng-container *ngIf="!isUploadingReferenceAudio && referenceAudio">
+            <mat-icon
+              class="text-blue-400 !text-3xl !h-8 !w-8 flex items-center justify-center"
+              >music_note</mat-icon
+            >
+            <span
+              class="absolute bottom-1 text-[8px] text-neutral-300 max-w-[64px] truncate"
+              >{{ referenceAudio.name || 'Audio' }}</span
+            >
+            <button
+              type="button"
+              aria-label="Remove reference audio"
+              (click)="
+                $event.stopPropagation(); clearReferenceAudio.emit($event)
+              "
+              class="absolute -right-2 -top-2 rounded-full bg-neutral-900 p-0.5 text-neutral-400 hover:text-white"
+            >
+              <mat-icon class="!h-4 !w-4 text-sm">close</mat-icon>
+            </button>
+          </ng-container>
+        </div>
+
+        <!-- Only for Video to Image mode -->
+        @if (mode === 'Video to Image') {
+          <!-- Video Reference Slot -->
+          @if (!externalUrl || !canUseExternalVideoUrl()) {
+            <div
               class="relative h-20 w-20 cursor-pointer rounded-xl border-2 border-dashed border-neutral-700 bg-neutral-800 transition-colors hover:border-neutral-500 hover:bg-neutral-700 flex flex-col items-center justify-center"
               (click)="!referenceVideo && openVideoSelectorForReference.emit()"
             >
-              <ng-container *ngIf="!referenceVideo">
+              @if (!referenceVideo) {
                 <mat-icon class="text-neutral-500">videocam</mat-icon>
-                <span class="absolute bottom-1 text-[8px] text-neutral-500">Video Ref</span>
-              </ng-container>
-              <ng-container *ngIf="referenceVideo">
-                <img *ngIf="referenceVideo.type === 'media_item' || referenceVideo.previewUrl?.includes('.png') || referenceVideo.previewUrl?.includes('.webp') || referenceVideo.previewUrl?.includes('.jpg') || referenceVideo.previewUrl?.includes('.jpeg') || referenceVideo.previewUrl?.includes('presignedThumbnailUrls')" [src]="referenceVideo.previewUrl" class="h-full w-full rounded-lg object-cover" />
-                <video *ngIf="referenceVideo.type !== 'media_item' && !referenceVideo.previewUrl?.includes('.png') && !referenceVideo.previewUrl?.includes('.webp') && !referenceVideo.previewUrl?.includes('.jpg') && !referenceVideo.previewUrl?.includes('.jpeg') && !referenceVideo.previewUrl?.includes('presignedThumbnailUrls')" [src]="referenceVideo.previewUrl" class="h-full w-full rounded-lg object-cover" muted></video>
+                <span class="absolute bottom-1 text-[8px] text-neutral-500"
+                  >Video Ref</span
+                >
+              } @else {
+                @if (
+                  referenceVideo.type === 'media_item' ||
+                  referenceVideo.previewUrl?.includes('.png') ||
+                  referenceVideo.previewUrl?.includes('.webp') ||
+                  referenceVideo.previewUrl?.includes('.jpg') ||
+                  referenceVideo.previewUrl?.includes('.jpeg') ||
+                  referenceVideo.previewUrl?.includes('presignedThumbnailUrls')
+                ) {
+                  <img
+                    [src]="referenceVideo.previewUrl"
+                    class="h-full w-full rounded-lg object-cover"
+                  />
+                } @else {
+                  <video
+                    [src]="referenceVideo.previewUrl"
+                    class="h-full w-full rounded-lg object-cover"
+                    muted
+                  ></video>
+                }
                 <button
-                  (click)="$event.stopPropagation(); clearReferenceVideo.emit($event)"
+                  (click)="
+                    $event.stopPropagation(); clearReferenceVideo.emit($event)
+                  "
                   class="absolute -right-2 -top-2 rounded-full bg-neutral-900 p-0.5 text-neutral-400 hover:text-white"
                 >
                   <mat-icon class="!h-4 !w-4 text-sm">close</mat-icon>
                 </button>
-              </ng-container>
+              }
             </div>
+          }
 
-            <!-- Audio Reference Slot (only for Ingredients to Video mode AND only for Gemini Omni) -->
-            <div *ngIf="mode === 'Ingredients to Video' && getSelectedModelObject()?.value === 'gemini-omni-flash-preview'"
+          <!-- Video Reference YouTube Link Slot -->
+          @if (!referenceVideo && canUseExternalVideoUrl()) {
+            <div
               class="relative h-20 w-20 cursor-pointer rounded-xl border-2 border-dashed border-neutral-700 bg-neutral-800 transition-colors hover:border-neutral-500 hover:bg-neutral-700 flex flex-col items-center justify-center"
-              (click)="!referenceAudio && openAudioSelectorForReference.emit()"
+              (click)="!externalUrl && onOpenVideoUrlInputForReference()"
+              [matTooltip]="externalUrl || ''"
             >
-              <ng-container *ngIf="!referenceAudio">
-                <mat-icon class="text-neutral-500">audiotrack</mat-icon>
-                <span class="absolute bottom-1 text-[8px] text-neutral-500">Audio Ref</span>
-              </ng-container>
-              <ng-container *ngIf="referenceAudio">
-                <mat-icon class="text-blue-400 !text-3xl !h-8 !w-8 flex items-center justify-center">music_note</mat-icon>
-                <span class="absolute bottom-1 text-[8px] text-neutral-300 max-w-[64px] truncate">{{ referenceAudio.name || 'Audio' }}</span>
+              @if (!externalUrl) {
+                <mat-icon class="text-neutral-500">link</mat-icon>
+                <span class="absolute bottom-1 text-[8px] text-neutral-500"
+                  >YouTube Link</span
+                >
+              } @else {
+                @if (youtubeThumbnailUrl(); as thumb) {
+                  <div
+                    class="relative h-full w-full rounded-lg overflow-hidden flex items-center justify-center bg-black"
+                  >
+                    <img
+                      [src]="thumb"
+                      class="h-full w-full object-cover opacity-80"
+                      alt="YouTube preview"
+                    />
+                    <div
+                      class="absolute inset-0 flex items-center justify-center pointer-events-none"
+                    >
+                      <div
+                        class="flex items-center justify-center w-7 h-5 bg-red-600/90 rounded text-white shadow-md"
+                      >
+                        <mat-icon
+                          class="!h-4 !w-4 !text-sm !flex !items-center !justify-center"
+                          >play_arrow</mat-icon
+                        >
+                      </div>
+                    </div>
+                  </div>
+                } @else {
+                  <mat-icon
+                    class="text-red-500 !text-3xl !h-8 !w-8 flex items-center justify-center"
+                    >play_circle</mat-icon
+                  >
+                  <span
+                    class="absolute bottom-1 text-[8px] text-neutral-300 max-w-[64px] truncate"
+                    >YouTube</span
+                  >
+                }
                 <button
-                  (click)="$event.stopPropagation(); clearReferenceAudio.emit($event)"
-                  class="absolute -right-2 -top-2 rounded-full bg-neutral-900 p-0.5 text-neutral-400 hover:text-white"
+                  (click)="$event.stopPropagation(); clearExternalUrl.emit()"
+                  class="absolute -right-2 -top-2 z-10 rounded-full bg-neutral-900 p-0.5 text-neutral-400 hover:text-white"
                 >
                   <mat-icon class="!h-4 !w-4 text-sm">close</mat-icon>
                 </button>
-              </ng-container>
+              }
             </div>
-        </ng-container>
-        </div>
+          }
+        }
+      </div>
 
-      <!-- Right: Generate Button -->
-      <div class="flex items-center gap-2">
-        <button
-          mat-raised-button
-          color="primary"
-          (click)="rewriteClicked.emit()"
-          [disabled]="isLoading"
-          class="!rounded-full"
-        >
-          <mat-icon>drive_file_rename_outline</mat-icon>
-          Rewrite
-        </button>
+      <!-- Right: Color Picker & Generate Buttons -->
+      <div class="relative flex items-center gap-2">
+        @if (showColorPicker) {
+          <button
+            #colorPickerTrigger
+            type="button"
+            mat-icon-button
+            data-testid="prompt-color-picker-trigger"
+            aria-label="Insert brand or hex color"
+            aria-haspopup="dialog"
+            [attr.aria-expanded]="isColorPickerOpen()"
+            matTooltip="Insert brand or hex color"
+            (click)="toggleColorPicker($event)"
+            [disabled]="isLoading"
+            class="!text-neutral-300 hover:!text-white hover:!bg-neutral-800 !rounded-full"
+            [class.color-picker-trigger--open]="isColorPickerOpen()"
+          >
+            <mat-icon>palette</mat-icon>
+          </button>
+
+          @if (isColorPickerOpen()) {
+            <div
+              #colorPickerMenu
+              role="dialog"
+              aria-label="Prompt color picker"
+              data-testid="prompt-color-picker-popover"
+              (click)="$event.stopPropagation()"
+              class="absolute right-0 bottom-full z-30 mb-2 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-neutral-700 bg-neutral-800 p-3.5 text-white shadow-xl"
+            >
+              <div
+                class="text-[11px] font-semibold uppercase tracking-wider text-neutral-400 mb-2"
+              >
+                Workspace Brand Swatches
+              </div>
+
+              @if (isLoadingBrandColors) {
+                <p
+                  data-testid="brand-colors-loading"
+                  class="text-xs text-neutral-400 py-1"
+                >
+                  Loading brand palette...
+                </p>
+              } @else if (normalizedBrandColors().length > 0) {
+                <div
+                  data-testid="brand-colors-grid"
+                  class="flex flex-wrap gap-1.5"
+                >
+                  @for (hex of normalizedBrandColors(); track hex) {
+                    <button
+                      type="button"
+                      data-testid="brand-color-swatch"
+                      [attr.aria-label]="'Insert brand color ' + hex"
+                      [matTooltip]="'Insert ' + hex"
+                      (click)="insertColorHex(hex)"
+                      class="inline-flex items-center gap-1.5 rounded-lg border border-neutral-600/80 bg-neutral-900/80 px-2 py-1 text-xs font-mono text-neutral-200 transition-colors hover:border-neutral-400 hover:bg-neutral-700"
+                    >
+                      <span
+                        class="h-3.5 w-3.5 rounded-sm border border-white/25 flex-shrink-0"
+                        [style.backgroundColor]="hex"
+                      ></span>
+                      <span class="tabular-nums">{{ hex }}</span>
+                    </button>
+                  }
+                </div>
+              } @else {
+                <p
+                  data-testid="brand-colors-empty"
+                  class="text-xs text-neutral-400 py-1"
+                >
+                  No workspace brand palette configured yet.
+                </p>
+              }
+
+              <div class="border-t border-neutral-700/80 my-3"></div>
+
+              <div
+                class="text-[11px] font-semibold uppercase tracking-wider text-neutral-400 mb-2"
+              >
+                Custom Hex
+              </div>
+
+              <div class="flex items-center gap-2">
+                <input
+                  type="color"
+                  data-testid="custom-color-input"
+                  aria-label="Pick custom hex color"
+                  [value]="customColorHex()"
+                  (input)="onCustomColorInput($event)"
+                  class="h-9 w-10 cursor-pointer rounded-md border border-neutral-600 bg-transparent p-0.5 flex-shrink-0"
+                />
+                <span
+                  data-testid="custom-color-readout"
+                  class="flex-1 rounded-md bg-neutral-900 px-2.5 py-1.5 font-mono text-xs text-neutral-200 tabular-nums border border-neutral-700"
+                >
+                  {{ customColorHex() }}
+                </span>
+                @if (supportsEyeDropper) {
+                  <button
+                    type="button"
+                    data-testid="eyedropper-color-btn"
+                    aria-label="Pick color from screen"
+                    matTooltip="Pick color from screen"
+                    [disabled]="isEyeDropperActive()"
+                    (click)="openEyeDropper()"
+                    class="inline-flex h-9 w-9 items-center justify-center rounded-md border border-neutral-600 bg-neutral-700 text-neutral-200 transition-colors hover:bg-neutral-600 hover:text-white disabled:opacity-50"
+                  >
+                    <mat-icon class="!h-4 !w-4 !text-base leading-none"
+                      >colorize</mat-icon
+                    >
+                  </button>
+                }
+                <button
+                  type="button"
+                  data-testid="insert-custom-color-btn"
+                  (click)="insertColorHex(customColorHex())"
+                  class="rounded-md bg-blue-600 px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-blue-500"
+                >
+                  Insert
+                </button>
+              </div>
+            </div>
+          }
+        }
         <button
           mat-raised-button
           class="!bg-white !rounded-full"
@@ -263,37 +695,49 @@
   <!-- 2. Mode Selector Menu                         -->
   <!-- ============================================= -->
   @if (isModeMenuOpen()) {
-    <div #modeMenu class="absolute left-0 bottom-full z-20 mb-2 w-64 rounded-xl bg-neutral-800 p-2 text-white shadow-lg">
+    <div
+      #modeMenu
+      class="absolute left-0 bottom-full z-20 mb-2 w-64 rounded-xl bg-neutral-800 p-2 text-white shadow-lg"
+    >
       @if (modes.length > 0) {
         @for (m of modes; track m.value) {
-          <button (click)="selectMode(m.value)"
+          <button
+            (click)="selectMode(m.value)"
             class="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left font-medium transition-colors"
-            [class.bg-neutral-700]="mode === m.value" [class.hover:bg-neutral-700]="mode !== m.value">
+            [class.bg-neutral-700]="mode === m.value"
+            [class.hover:bg-neutral-700]="mode !== m.value"
+          >
             <mat-icon [fontIcon]="m.icon"></mat-icon>
             <span>{{ m.label }}</span>
           </button>
         }
       } @else {
-        <button (click)="selectMode('Text to Video')"
+        <button
+          (click)="selectMode('Text to Video')"
           class="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left font-medium transition-colors"
-          [class.bg-neutral-700]="mode === 'Text to Video'"
-          [class.hover:bg-neutral-700]="mode !== 'Text to Video'">
+          [class.bg-neutral-700]="isTextToVideo()"
+          [class.hover:bg-neutral-700]="!isTextToVideo()"
+        >
           <!-- Mode Icon 1 -->
           <mat-icon>text_fields</mat-icon>
           <span>Text to Video</span>
         </button>
-        <button (click)="selectMode('Frames to Video')"
+        <button
+          (click)="selectMode('Frames to Video')"
           class="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left font-medium transition-colors"
-          [class.bg-neutral-700]="mode === 'Frames to Video'"
-          [class.hover:bg-neutral-700]="mode !== 'Frames to Video'">
+          [class.bg-neutral-700]="isFramesToVideo()"
+          [class.hover:bg-neutral-700]="!isFramesToVideo()"
+        >
           <!-- Mode Icon 2 -->
           <mat-icon fontIcon="image"></mat-icon>
           <span>Frames to Video</span>
         </button>
-        <button (click)="selectMode('Ingredients to Video')"
+        <button
+          (click)="selectMode('Ingredients to Video')"
           class="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left font-medium transition-colors"
-          [class.bg-neutral-700]="mode === 'Ingredients to Video'"
-          [class.hover:bg-neutral-700]="mode !== 'Ingredients to Video'">
+          [class.bg-neutral-700]="isIngredientsToVideo()"
+          [class.hover:bg-neutral-700]="!isIngredientsToVideo()"
+        >
           <!-- Mode Icon 3 -->
           <mat-icon fontIcon="image_search"></mat-icon>
           <span>Ingredients to Video</span>
@@ -308,12 +752,20 @@
   @if (isSettingsMenuOpen()) {
     <div
       #settingsMenu
-      class="absolute right-0 bottom-full z-20 mb-2 w-[500px] rounded-xl bg-neutral-800 p-4 text-white shadow-lg"
+      class="absolute right-0 bottom-full z-20 mb-2 w-[500px] max-w-[calc(100vw-2rem)] rounded-xl bg-neutral-800 p-4 text-white shadow-lg"
     >
-      <div class="grid grid-cols-2 gap-3">
+      <div
+        class="grid gap-3"
+        [class.grid-cols-2]="hasAspectRatioOptions()"
+        [class.grid-cols-1]="!hasAspectRatioOptions()"
+      >
         <!-- Model Dropdown -->
         <div class="relative">
-          <label for="model" class="block text-xs font-medium text-neutral-400 mb-1.5">Model</label>
+          <label
+            for="model"
+            class="block text-xs font-medium text-neutral-400 mb-1.5"
+            >Model</label
+          >
           <button
             (click)="
               $event.stopPropagation();
@@ -324,23 +776,45 @@
             class="relative w-full flex items-center justify-between rounded-lg bg-neutral-700 px-3 py-2 text-left text-sm"
           >
             <span>{{ selectedGenerationModel }}</span>
-            <mat-icon class="transition-transform" [class.rotate-180]="isSettingsDropdownOpen() === 'model'">
+            <mat-icon
+              class="transition-transform"
+              [class.rotate-180]="isSettingsDropdownOpen() === 'model'"
+            >
               expand_more
             </mat-icon>
           </button>
           @if (isSettingsDropdownOpen() === 'model') {
-            <div class="absolute left-0 top-full z-30 mt-1 w-full rounded-lg bg-neutral-700 p-1 shadow-lg max-h-80 overflow-y-auto">
+            <div
+              class="absolute left-0 top-full z-30 mt-1 w-full rounded-lg bg-neutral-700 p-1 shadow-lg max-h-80 overflow-y-auto"
+            >
               @for (model of generationModels; track model.value) {
                 <button
                   (click)="selectInternalModel(model)"
-                  class="block w-full px-3 py-1.5 text-left text-sm rounded hover:bg-neutral-600 whitespace-pre-wrap"
-                  [class.bg-neutral-600]="selectedGenerationModel === model.viewValue"
+                  class="block w-full px-3 py-1.5 text-left text-sm rounded hover:bg-neutral-600 whitespace-pre-wrap disabled:opacity-50 disabled:cursor-not-allowed"
+                  [class.bg-neutral-600]="
+                    selectedGenerationModel === model.viewValue
+                  "
+                  [disabled]="
+                    isVideoToImage() &&
+                    !model.capabilities.supportsVideoReference
+                  "
                 >
                   <div class="flex items-center gap-2">
                     @if (model.isImage) {
-                      <img [src]="model.imageSrc" class="h-5 w-5 object-contain" alt="model icon" />
+                      <img
+                        [src]="model.imageSrc"
+                        class="h-5 w-5 object-contain"
+                        alt="model icon"
+                      />
                     } @else if (model.isSvg) {
-                      <mat-icon [svgIcon]="model.icon || ''" class="!h-5 !w-5"></mat-icon>
+                      <mat-icon
+                        [svgIcon]="model.icon || ''"
+                        class="!h-5 !w-5"
+                      ></mat-icon>
+                    } @else if (model.icon) {
+                      <mat-icon class="!h-5 !w-5 !text-base">{{
+                        model.icon
+                      }}</mat-icon>
                     }
                     {{ model.viewValue }}
                   </div>
@@ -351,72 +825,86 @@
         </div>
 
         <!-- Aspect Ratio Dropdown -->
-        <div class="relative">
-          <label
-            for="aspect-ratio"
-            class="block text-xs font-medium text-neutral-400 mb-1.5"
-            >Aspect Ratio</label
-          >
-          <button
-            (click)="
-              $event.stopPropagation();
-              isSettingsDropdownOpen.set(
-                isSettingsDropdownOpen() === 'aspect' ? null : 'aspect'
-              )
-            "
-            class="relative w-full flex items-center justify-between rounded-lg bg-neutral-700 px-3 py-2 text-left text-sm"
-          >
-            <span class="flex items-center gap-2 min-w-0">
-              <!-- Landscape Icon -->
-              <mat-icon class="flex-shrink-0">
-                {{ aspectRatio.includes('16:9') ? 'crop_landscape' : 'crop_portrait' }}
+        @if (hasAspectRatioOptions()) {
+          <div class="relative">
+            <label
+              for="aspect-ratio"
+              class="block text-xs font-medium text-neutral-400 mb-1.5"
+              >Aspect Ratio</label
+            >
+            <button
+              (click)="
+                $event.stopPropagation();
+                isSettingsDropdownOpen.set(
+                  isSettingsDropdownOpen() === 'aspect' ? null : 'aspect'
+                )
+              "
+              class="relative w-full flex items-center justify-between rounded-lg bg-neutral-700 px-3 py-2 text-left text-sm"
+            >
+              <span class="flex items-center gap-2 min-w-0">
+                <mat-icon class="flex-shrink-0">
+                  {{ getAspectRatioIcon(aspectRatio) }}
+                </mat-icon>
+                <span class="truncate whitespace-nowrap">{{
+                  aspectRatio
+                }}</span>
+              </span>
+              <mat-icon
+                class="transition-transform"
+                [class.rotate-180]="isSettingsDropdownOpen() === 'aspect'"
+              >
+                expand_more
               </mat-icon>
-              <span class="truncate whitespace-nowrap">{{ aspectRatio }}</span>
-            </span>
-            <mat-icon
-              class="transition-transform"
-              [class.rotate-180]="isSettingsDropdownOpen() === 'aspect'"
-            >
-              expand_more
-            </mat-icon>
-          </button>
-          @if (isSettingsDropdownOpen() === 'aspect') {
-            <div
-              class="absolute left-0 top-full z-30 mt-1 w-full rounded-lg bg-neutral-700 p-1 shadow-lg max-h-60 overflow-y-auto"
-            >
-              @if (aspectRatioOptions.length > 0) {
-                @for (option of aspectRatioOptions; track option.value) {
-                  <button (click)="selectNewAspectRatio(option.value)"
-                    class="block w-full px-3 py-1.5 text-left text-sm rounded hover:bg-neutral-600" [disabled]="option.disabled"
-                    [class.opacity-50]="option.disabled" [class.cursor-not-allowed]="option.disabled">
+            </button>
+            @if (isSettingsDropdownOpen() === 'aspect') {
+              <div
+                class="absolute left-0 top-full z-30 mt-1 w-full rounded-lg bg-neutral-700 p-1 shadow-lg max-h-60 overflow-y-auto"
+              >
+                @if (aspectRatioOptions.length > 0) {
+                  @for (option of aspectRatioOptions; track option.value) {
+                    <button
+                      (click)="selectNewAspectRatio(option.value)"
+                      class="block w-full px-3 py-1.5 text-left text-sm rounded hover:bg-neutral-600"
+                      [disabled]="option.disabled"
+                      [class.opacity-50]="option.disabled"
+                      [class.cursor-not-allowed]="option.disabled"
+                    >
+                      <div class="flex items-center gap-2 whitespace-nowrap">
+                        <mat-icon>{{
+                          option.icon || 'crop_landscape'
+                        }}</mat-icon>
+                        {{ option.viewValue.replace('\n', '') }}
+                      </div>
+                    </button>
+                  }
+                } @else {
+                  <button
+                    (click)="selectNewAspectRatio('16:9')"
+                    class="block w-full px-3 py-1.5 text-left text-sm rounded hover:bg-neutral-600"
+                  >
                     <div class="flex items-center gap-2 whitespace-nowrap">
-                      <mat-icon>{{ option.icon || 'crop_landscape' }}</mat-icon>
-                      {{ option.viewValue.replace('\n', '') }}
+                      <mat-icon>crop_landscape</mat-icon>
+                      Horizontal (16:9)
+                    </div>
+                  </button>
+                  <button
+                    (click)="selectNewAspectRatio('9:16')"
+                    class="block w-full px-3 py-1.5 text-left text-sm rounded hover:bg-neutral-600"
+                  >
+                    <div class="flex items-center gap-2 whitespace-nowrap">
+                      <mat-icon>crop_portrait</mat-icon>
+                      Vertical (9:16)
                     </div>
                   </button>
                 }
-              } @else {
-                <button (click)="selectNewAspectRatio('16:9')"
-                  class="block w-full px-3 py-1.5 text-left text-sm rounded hover:bg-neutral-600">
-                  <div class="flex items-center gap-2 whitespace-nowrap">
-                    <mat-icon>crop_landscape</mat-icon>
-                    Horizontal (16:9)
-                  </div>
-                </button>
-                <button (click)="selectNewAspectRatio('9:16')"
-                  class="block w-full px-3 py-1.5 text-left text-sm rounded hover:bg-neutral-600">
-                  <div class="flex items-center gap-2 whitespace-nowrap">
-                    <mat-icon>crop_portrait</mat-icon>
-                    Vertical (9:16)
-                  </div>
-                </button>
-              }
-            </div>
-          }
-        </div>
+              </div>
+            }
+          </div>
+        }
       </div>
 
-      <div class="grid gap-3 mt-3"
+      <div
+        class="grid gap-3 mt-3"
         [class.grid-cols-3]="hasResolutionOptions() && hasDurationOptions()"
         [class.grid-cols-2]="hasResolutionOptions() !== hasDurationOptions()"
         [class.grid-cols-1]="!(hasResolutionOptions() || hasDurationOptions())"
@@ -437,14 +925,22 @@
             "
             class="relative w-full flex items-center justify-between rounded-lg bg-neutral-700 px-3 py-2 text-left text-sm"
           >
-            <span>x{{ outputs }}</span>
+            <span>x{{ effectiveOutputs() }}</span>
             <mat-icon
-            class="transition-transform"
-            [class.rotate-180]="isSettingsDropdownOpen() === 'outputs'"
-          >
-            expand_more
-          </mat-icon>
+              class="transition-transform"
+              [class.rotate-180]="isSettingsDropdownOpen() === 'outputs'"
+            >
+              expand_more
+            </mat-icon>
           </button>
+          @if (is8kResolution()) {
+            <p
+              class="mt-1 text-[11px] leading-tight text-amber-300"
+              data-testid="outputs-8k-hint"
+            >
+              8K generates 1 output at a time.
+            </p>
+          }
           @if (isSettingsDropdownOpen() === 'outputs') {
             <div
               class="absolute right-0 top-full z-30 mt-1 w-full rounded-lg bg-neutral-700 p-1 shadow-lg"
@@ -455,22 +951,25 @@
               >
                 x1
               </button>
-              @if (getSelectedModelObject()?.value !== 'gemini-omni-flash-preview') {
+              @if (!isOmniModel()) {
                 <button
                   (click)="selectOutputs(2)"
-                  class="block w-full px-3 py-1.5 text-left text-sm rounded hover:bg-neutral-600"
+                  class="block w-full px-3 py-1.5 text-left text-sm rounded hover:enabled:bg-neutral-600 disabled:opacity-50 disabled:cursor-not-allowed"
+                  [disabled]="is8kResolution()"
                 >
                   x2
                 </button>
                 <button
                   (click)="selectOutputs(3)"
-                  class="block w-full px-3 py-1.5 text-left text-sm rounded hover:bg-neutral-600"
+                  class="block w-full px-3 py-1.5 text-left text-sm rounded hover:enabled:bg-neutral-600 disabled:opacity-50 disabled:cursor-not-allowed"
+                  [disabled]="is8kResolution()"
                 >
                   x3
                 </button>
                 <button
                   (click)="selectOutputs(4)"
-                  class="block w-full px-3 py-1.5 text-left text-sm rounded hover:bg-neutral-600"
+                  class="block w-full px-3 py-1.5 text-left text-sm rounded hover:enabled:bg-neutral-600 disabled:opacity-50 disabled:cursor-not-allowed"
+                  [disabled]="is8kResolution()"
                 >
                   x4
                 </button>
@@ -482,7 +981,11 @@
         <!-- Duration Dropdown -->
         @if (hasDurationOptions()) {
           <div class="relative">
-            <label for="duration" class="block text-xs font-medium text-neutral-400 mb-1.5">Duration</label>
+            <label
+              for="duration"
+              class="block text-xs font-medium text-neutral-400 mb-1.5"
+              >Duration</label
+            >
             <button
               (click)="
                 $event.stopPropagation();
@@ -493,12 +996,17 @@
               class="relative w-full flex items-center justify-between rounded-lg bg-neutral-700 px-3 py-2 text-left text-sm"
             >
               <span>{{ selectedDuration() }} seconds</span>
-              <mat-icon class="transition-transform" [class.rotate-180]="isSettingsDropdownOpen() === 'duration'">
+              <mat-icon
+                class="transition-transform"
+                [class.rotate-180]="isSettingsDropdownOpen() === 'duration'"
+              >
                 expand_more
               </mat-icon>
             </button>
             @if (isSettingsDropdownOpen() === 'duration') {
-              <div class="absolute left-0 top-full z-30 mt-1 w-full rounded-lg bg-neutral-700 p-1 shadow-lg max-h-80 overflow-y-auto">
+              <div
+                class="absolute left-0 top-full z-30 mt-1 w-full rounded-lg bg-neutral-700 p-1 shadow-lg max-h-80 overflow-y-auto"
+              >
                 @for (duration of getSelectedModelDurations(); track duration) {
                   <button
                     (click)="selectDuration(duration)"
@@ -518,24 +1026,35 @@
         <!-- Resolution Dropdown -->
         @if (hasResolutionOptions()) {
           <div class="relative">
-            <label for="resolution" class="block text-xs font-medium text-neutral-400 mb-1.5">Resolution</label>
+            <label
+              for="resolution"
+              class="block text-xs font-medium text-neutral-400 mb-1.5"
+              >Resolution</label
+            >
             <button
               (click)="
                 $event.stopPropagation();
                 isSettingsDropdownOpen.set(
-                  isSettingsDropdownOpen() === 'resolution' ? null : 'resolution'
+                  isSettingsDropdownOpen() === 'resolution'
+                    ? null
+                    : 'resolution'
                 )
               "
               class="relative w-full flex items-center justify-between rounded-lg bg-neutral-700 px-3 py-2 text-left text-sm"
             >
               <span>{{ selectedResolution() }}</span>
-              <mat-icon class="transition-transform" [class.rotate-180]="isSettingsDropdownOpen() === 'resolution'">
+              <mat-icon
+                class="transition-transform"
+                [class.rotate-180]="isSettingsDropdownOpen() === 'resolution'"
+              >
                 expand_more
               </mat-icon>
             </button>
             @if (isSettingsDropdownOpen() === 'resolution') {
-              <div class="absolute left-0 top-full z-30 mt-1 w-full rounded-lg bg-neutral-700 p-1 shadow-lg max-h-80 overflow-y-auto">
-                @for (resolution of ALL_RESOLUTIONS; track resolution) {
+              <div
+                class="absolute left-0 top-full z-30 mt-1 w-full rounded-lg bg-neutral-700 p-1 shadow-lg max-h-80 overflow-y-auto"
+              >
+                @for (resolution of visibleResolutions(); track resolution) {
                   <button
                     (click)="selectResolution(resolution)"
                     class="block w-full px-3 py-1.5 text-left text-sm rounded hover:enabled:bg-neutral-600 disabled:opacity-50 disabled:cursor-not-allowed whitespace-pre-wrap"
@@ -552,17 +1071,30 @@
           </div>
         }
       </div>
+
+      <ng-content select="[flowExtraSettings]"></ng-content>
     </div>
   }
-
 </div>
 
-<ng-template #editOverlay let-num="num" let-index="index" let-ref="ref" let-small="small">
+<ng-template
+  #editOverlay
+  let-num="num"
+  let-index="index"
+  let-ref="ref"
+  let-small="small"
+>
   <div
     (click)="$event.stopPropagation(); onEditOverlayClick(num, index, ref)"
     class="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 transition-opacity group-hover:opacity-100 cursor-pointer"
     matTooltip="Edit Image"
   >
-    <mat-icon [class]="'text-white flex items-center justify-center ' + (small ? '!h-4 !w-4 text-xs' : '!h-5 !w-5 text-base')">edit</mat-icon>
+    <mat-icon
+      [class]="
+        'text-white flex items-center justify-center ' +
+        (small ? '!h-4 !w-4 text-xs' : '!h-5 !w-5 text-base')
+      "
+      >edit</mat-icon
+    >
   </div>
 </ng-template>
