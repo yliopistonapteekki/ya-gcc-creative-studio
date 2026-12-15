@@ -246,3 +246,30 @@ async def test_worker_database_pool_settings():
             assert kwargs.get("pool_size") == 5
             assert kwargs.get("max_overflow") == 10
             assert kwargs.get("pool_timeout") == 30.0
+
+
+def test_get_db_ip_type_defaults_to_private():
+    from src.database import IPTypes, get_db_ip_type
+
+    with patch.object(config_service, "DB_IP_TYPE", "PRIVATE"):
+        assert get_db_ip_type() == IPTypes.PRIVATE
+
+
+def test_get_db_ip_type_public_override():
+    from src.database import IPTypes, get_db_ip_type
+
+    with patch.object(config_service, "DB_IP_TYPE", "PUBLIC"):
+        assert get_db_ip_type() == IPTypes.PUBLIC
+
+
+def test_db_ip_type_env_is_normalized_and_validated(monkeypatch):
+    from pydantic import ValidationError
+
+    from src.config.config_service import ConfigService
+
+    monkeypatch.setenv("DB_IP_TYPE", " public ")
+    assert ConfigService().DB_IP_TYPE == "PUBLIC"
+
+    monkeypatch.setenv("DB_IP_TYPE", "bogus")
+    with pytest.raises(ValidationError):
+        ConfigService()

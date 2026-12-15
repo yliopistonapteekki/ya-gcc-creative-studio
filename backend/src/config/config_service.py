@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from typing import Any
+from typing import Any, Literal
 
 import google.auth
 from google.auth.exceptions import DefaultCredentialsError
@@ -78,6 +78,10 @@ class ConfigService(BaseSettings):
     USE_CLOUD_SQL_AUTH_PROXY: bool = False
     DB_HOST: str = "localhost"
     DB_PORT: str = "5432"
+    # IP path the Cloud SQL Python Connector uses. PRIVATE needs the instance's
+    # private IP and VPC egress from Cloud Run. Use PUBLIC for instances that
+    # have only a public IP; the connector still encrypts and authorizes via IAM.
+    DB_IP_TYPE: Literal["PRIVATE", "PUBLIC", "PSC"] = "PRIVATE"
 
     # --- Veo ---
     VEO_MODEL_ID: str = "veo-3.1-generate-001"
@@ -161,6 +165,11 @@ class ConfigService(BaseSettings):
             except DefaultCredentialsError:
                 pass  # Fail gracefully, let required fields catch this if needed.
         return values
+
+    @field_validator("DB_IP_TYPE", mode="before")
+    @classmethod
+    def _normalize_db_ip_type(cls, value: Any) -> Any:
+        return value.strip().upper() if isinstance(value, str) else value
 
     @field_validator("ENVIRONMENT", mode="before")
     @classmethod

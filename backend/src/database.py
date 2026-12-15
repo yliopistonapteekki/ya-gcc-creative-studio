@@ -98,6 +98,11 @@ class DatabaseConnector:
             self._connector = None
 
 
+def get_db_ip_type() -> IPTypes:
+    """Returns the Cloud SQL Connector IP type configured by DB_IP_TYPE."""
+    return IPTypes[config_service.DB_IP_TYPE]
+
+
 async def get_connection():
     """Helper function to get a connection object for the AsyncEngine."""
     if config_service.USE_CLOUD_SQL_AUTH_PROXY:
@@ -131,7 +136,7 @@ async def get_connection():
         user=config_service.DB_USER,
         password=config_service.DB_PASS,
         db=config_service.DB_NAME,
-        ip_type=IPTypes.PRIVATE,  # Default to Private IP for secure VPC connection
+        ip_type=get_db_ip_type(),
     )
 
     return conn
@@ -216,7 +221,7 @@ class WorkerDatabase:
                     user=config_service.DB_USER,
                     password=config_service.DB_PASS,
                     db=config_service.DB_NAME,
-                    ip_type=IPTypes.PRIVATE,
+                    ip_type=get_db_ip_type(),
                 )
 
             self.engine = create_async_engine(
