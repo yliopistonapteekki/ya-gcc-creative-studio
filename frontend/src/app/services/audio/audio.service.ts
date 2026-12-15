@@ -20,17 +20,24 @@ import {Observable} from 'rxjs';
 import {environment} from '../../../environments/environment';
 import {LanguageEnum, VoiceEnum} from '../../audio/audio.constants';
 import {MediaItem} from '../../common/models/media-item.model';
+import {
+  AssetReferenceDto,
+  SourceMediaItemLink,
+} from '../../common/models/search.model';
 
 // 1. Define the Enum to match Backend exactly
 export enum GenerationModelEnum {
   // Music
   LYRIA_002 = 'lyria-002',
+  LYRIA_3_CLIP_PREVIEW = 'lyria-3-clip-preview',
+  LYRIA_3_PRO_PREVIEW = 'lyria-3-pro-preview',
 
   // Speech
   CHIRP_3 = 'chirp_3',
   GEMINI_2_5_FLASH_TTS = 'gemini-2.5-flash-tts',
   GEMINI_2_5_FLASH_LITE_PREVIEW_TTS = 'gemini-2.5-flash-lite-preview-tts',
   GEMINI_2_5_PRO_TTS = 'gemini-2.5-pro-tts',
+  GEMINI_3_1_FLASH_TTS_PREVIEW = 'gemini-3.1-flash-tts-preview',
 }
 
 // 2. Define the Generic Request DTO
@@ -40,9 +47,14 @@ export interface CreateAudioDto {
   workspaceId: number;
 
   // Lyria Specific
+  enhancePrompt?: boolean;
   negativePrompt?: string;
   sampleCount?: number;
   seed?: number;
+  sourceAssetIds?: number[];
+  sourceMediaItems?: SourceMediaItemLink[];
+  referenceAudio?: AssetReferenceDto | null;
+  parentMediaItemId?: number | null;
 
   // TTS Specific
   languageCode?: LanguageEnum;
